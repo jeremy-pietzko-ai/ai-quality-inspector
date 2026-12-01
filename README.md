@@ -1,25 +1,29 @@
 # AI Quality Inspector
 
-Experimenteller KI-gestützter Demonstrator für die industrielle Sichtprüfung. Ziel ist die Verbindung von Qualitätssicherung und multimodalen KI-Modellen.
+Experimenteller KI-Demonstrator für industrielle Sichtprüfung. Verbindet Erfahrungen in der Qualitätssicherung mit multimodalen KI-Modellen. Quellcode KI-gestützt erstellt.
 
 ## Entwicklungsstand
-V0.1: Quellcode für Bild-Upload, KI-Befund und JSON-Prüfbericht. Die Anwendung wurde KI-gestützt erstellt. Ein erfolgreicher End-to-End-Test und eine öffentliche Demo stehen noch aus.
+V0.3: Bild-Upload, KI-Befund, Maßnahmenempfehlung, JSON- und PDF-Prüfbericht. Streamlit-Webanwendung mit OpenRouter-Anbindung. Der Betreiber berichtet drei erfolgreiche Bildanalysen, darunter zwei beschädigte Rohre mit automatisch geladenem API-Schlüssel. Dies sind Funktionstests, keine Messung der Erkennungsgenauigkeit. PDF und neue Schutzmaßnahmen müssen noch im Deployment getestet werden.
+
+## Architektur
+Streamlit → Bildaufbereitung (Pillow) → OpenRouter Free Models Router → KI-Befund → JSON/PDF (ReportLab).
 
 ## Lokal starten
-Python 3.10+ installieren, Repository herunterladen und im Projektordner ausführen:
-
+Python 3.10+ installieren:
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
+Eigenen OpenRouter-Schlüssel eingeben oder OPENROUTER_API_KEY als Umgebungsvariable bzw. Streamlit Secret setzen. Keine Schlüssel veröffentlichen.
 
-In der Seitenleiste einen eigenen OpenRouter-API-Schlüssel und eine aktuell verfügbare, bildfähige Modell-ID eingeben. Je nach Modell können Kosten entstehen. Keine Schlüssel im Repository speichern.
+## Kosten und Schutz
+Fest vorgegebener kostenloser Modellrouter. Maximal 20 Analyseversuche in 24 Stunden pro laufender App-Instanz, mindestens 10 Sekunden Abstand. Das gemeinsame Limit liegt im Arbeitsspeicher und wird bei Neustarts zurückgesetzt; es ist keine dauerhafte Zugriffskontrolle. Anbieterlimits gelten zusätzlich. Kostenlose Modelle können ausfallen oder überlastet sein.
 
 ## Grenzen
-Keine validierte industrielle Fehlererkennung, keine Messung, keine automatische Freigabe. KI-Befunde können falsch sein. Nur freigegebene Testbilder verwenden; bei der Analyse werden Bilder an externe KI-Dienste übertragen.
+Keine validierte Fehlererkennung, Messung oder Bauteilfreigabe. Nur freigegebene Testbilder verwenden; Bilder werden an externe KI-Dienste übertragen. PDF enthält ein für die Analyse verkleinertes Bild, kein unverändertes Original.
 
 ## Nächste Schritte
-- Testbilder mit bekannten Fehlern und fehlerfreien Teilen auswählen.
-- Befunde gegen Referenzbewertungen prüfen und Fehlalarme dokumentieren.
-- Bedienbarkeit und Fehlerbehandlung testen.
-- Öffentliche Demo bereitstellen.
+- PDF und Nutzungsbegrenzung im Deployment testen.
+- Mindestens zehn Bilder mit bekannten Referenzbefunden prüfen, darunter fehlerfreie Teile.
+- Fehlalarme, übersehene Schäden und Unsicherheiten dokumentieren.
+- Bewerbungsdemo und Dokumentation finalisieren.
