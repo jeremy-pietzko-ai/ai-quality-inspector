@@ -9,10 +9,10 @@ from openai import OpenAI
 
 st.set_page_config(page_title="AI Quality Inspector", page_icon="🔍")
 st.title("AI Quality Inspector")
-st.caption("V0.1 – experimentelle visuelle Prüfunterstützung")
+st.caption("V0.2 – experimentelle visuelle Prüfunterstützung")
 st.warning("Keine validierte Fehlererkennung oder Bauteilfreigabe. Bilder werden bei der Analyse an den gewählten KI-Dienst übertragen. Nur freigegebene Testbilder verwenden.")
 key = st.sidebar.text_input("OpenRouter API-Schlüssel", type="password") or os.getenv("OPENROUTER_API_KEY", "")
-model = st.sidebar.text_input("Vision-fähige OpenRouter Modell-ID", placeholder="Modell-ID laut OpenRouter")
+model = st.sidebar.text_input("Vision-fähige OpenRouter Modell-ID", value="openrouter/free")
 criteria = st.text_area("Prüfkriterien", "Sichtbare Risse, Kratzer, Verformungen und Oberflächenauffälligkeiten")
 upload = st.file_uploader("Bauteilfoto", type=["jpg", "jpeg", "png"])
 if upload:
@@ -29,6 +29,7 @@ if upload:
         st.error("Bild konnte nicht verarbeitet werden.")
         st.stop()
     if st.button("KI-Analyse starten", disabled=not (key and model and criteria.strip())):
+        st.session_state.pop("inspection", None)
         try:
             with st.spinner("Bild wird analysiert ..."):
                 client = OpenAI(api_key=key, base_url="https://openrouter.ai/api/v1", timeout=60, max_retries=0)
@@ -39,8 +40,13 @@ if upload:
                 if not result:
                     raise ValueError("Leere Modellantwort")
                 report = {"zeit_utc":datetime.now(timezone.utc).isoformat(),"datei":upload.name,"modell":model,"pruefkriterien":criteria,"ki_befund":result,"status":"Manuelle Prüfung erforderlich"}
-                st.subheader("KI-Befund")
-                st.text(result)
-                st.download_button("Prüfbericht (JSON)", json.dumps(report, ensure_ascii=False, indent=2), file_name="pruefbericht.json", mime="application/json")
+                st.session_state["inspection"] = (data, criteria, model, report)
         except Exception:
             st.error("Analyse fehlgeschlagen. API-Schlüssel, Modell-ID, Guthaben und Verbindung prüfen.")
+
+    saved = st.session_state.get("inspection")
+    if saved and saved[:3] == (data, criteria, model):
+        report = saved[3]
+        st.subheader("KI-Befund")
+        st.markdown(report["ki_befund"])
+        st.download_button("Prüfbericht (JSON)", json.dumps(report, ensure_ascii=False, indent=2), file_name="pruefbericht.json", mime="application/json")
