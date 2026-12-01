@@ -2,6 +2,10 @@ import base64
 import io
 import os
 import json
+import threading
+import time
+import uuid
+from pdf_report import make_pdf
 from datetime import datetime, timezone
 import streamlit as st
 from PIL import Image, ImageOps
@@ -9,10 +13,28 @@ from openai import OpenAI, APIStatusError, APIConnectionError, APITimeoutError
 
 st.set_page_config(page_title="AI Quality Inspector", page_icon="🔍")
 st.title("AI Quality Inspector")
-st.caption("V0.2.1 – experimentelle visuelle Prüfunterstützung")
+st.caption("V0.3 – experimentelle visuelle Prüfunterstützung")
 st.warning("Keine validierte Fehlererkennung oder Bauteilfreigabe. Bilder werden bei der Analyse an den gewählten KI-Dienst übertragen. Nur freigegebene Testbilder verwenden.")
-key = st.sidebar.text_input("OpenRouter API-Schlüssel", type="password") or os.getenv("OPENROUTER_API_KEY", "")
-model = st.sidebar.text_input("Vision-fähige OpenRouter Modell-ID", value="openrouter/free")
+@st.cache_resource
+def quota():
+    return {"lock": threading.Lock(), "calls": []}
+
+def reserve():
+    q = quota()
+    now = time.time()
+    with q["lock"]:
+        q["calls"][:] = [t for t in q["calls"] if now-t < 86400]
+        if len(q["calls"]) >= 20 or (q["calls"] and now-q["calls"][-1] < 10):
+            return False
+        q["calls"].append(now)
+        return True
+
+key = os.getenv("OPENROUTER_API_KEY", "")
+if not key:
+    key = st.sidebar.text_input("Eigener OpenRouter API-Schlüssel", type="password")
+model = "openrouter/free"
+st.sidebar.info("Kostenloser Modellrouter. Maximal 20 Analyseversuche je 24 Stunden pro laufender App-Instanz; 10 Sekunden Abstand.")
+st.sidebar.caption("Keine automatische Bauteilfreigabe.")
 criteria = st.text_area("Prüfkriterien", "Sichtbare Risse, Kratzer, Verformungen und Oberflächenauffälligkeiten")
 upload = st.file_uploader("Bauteilfoto", type=["jpg", "jpeg", "png"])
 if upload:
@@ -29,6 +51,9 @@ if upload:
         st.error("Bild konnte nicht verarbeitet werden.")
         st.stop()
     if st.button("KI-Analyse starten", disabled=not (key and model and criteria.strip())):
+        if not reserve():
+            st.warning("Demo-Limit erreicht oder bitte 10 Sekunden warten.")
+            st.stop()
         st.session_state.pop("inspection", None)
         try:
             with st.spinner("Bild wird analysiert ..."):
@@ -41,7 +66,7 @@ if upload:
                 result = response.choices[0].message.content
                 if not result:
                     raise ValueError("Leere Modellantwort")
-                report = {"zeit_utc":datetime.now(timezone.utc).isoformat(),"datei":upload.name,"modell":model,"pruefkriterien":criteria,"ki_befund":result,"status":"Manuelle Prüfung erforderlich"}
+                report = {"id":uuid.uuid4().hex[:12].upper(),"zeit_utc":datetime.now(timezone.utc).isoformat(),"datei":upload.name,"modell":response.model or model,"pruefkriterien":criteria,"ki_befund":result,"status":"Manuelle Prüfung erforderlich"}
                 st.session_state["inspection"] = (data, criteria, model, report)
         except APIStatusError as exc:
             hints = {
@@ -66,6 +91,11 @@ if upload:
     saved = st.session_state.get("inspection")
     if saved and saved[:3] == (data, criteria, model):
         report = saved[3]
+        st.success("Analyse abgeschlossen – manuelle Nachprüfung erforderlich")
         st.subheader("KI-Befund")
         st.markdown(report["ki_befund"])
+        try:
+            st.download_button("Prüfbericht (PDF)", make_pdf(report, base64.b64decode(data)), file_name="pruefbericht.pdf", mime="application/pdf")
+        except Exception:
+            st.warning("PDF konnte nicht erstellt werden. JSON bleibt verfügbar.")
         st.download_button("Prüfbericht (JSON)", json.dumps(report, ensure_ascii=False, indent=2), file_name="pruefbericht.json", mime="application/json")
